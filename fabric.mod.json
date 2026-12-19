@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "aarons_auktions",
+  "version": "${version}",
+  "name": "Aarons Auktions",
+  "description": "Client-Mod fuer WindSMP: Auktionen per Menue starten, Gebote ueber /pay erkennen, Zahlungen stacken, Anti-Snipe.",
+  "authors": ["Aaron"],
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["de.aaron.auktion.client.AaronsAuktionsClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
