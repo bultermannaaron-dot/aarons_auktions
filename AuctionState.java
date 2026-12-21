@@ -73,9 +73,14 @@ public final class AuctionState {
         return c.player != null ? c.player.getName().getString() : "Ich";
     }
 
+    /** z.B. "16x End Crystal" */
+    public static String itemLabel(ItemStack s) {
+        return s.getCount() + "x " + s.getName().getString();
+    }
+
     private static String fill(String tpl, MinecraftClient c, String... kv) {
         String out = tpl
-                .replace("{item}", item.isEmpty() ? "?" : item.getName().getString())
+                .replace("{item}", item.isEmpty() ? "?" : itemLabel(item))
                 .replace("{me}", myName(c))
                 .replace("{start}", money(startingBid))
                 .replace("{time}", formatTime(remainingMs()))
@@ -107,6 +112,7 @@ public final class AuctionState {
         if (secs < cfg.minSeconds) return "Mindestdauer: " + cfg.minSeconds + " Sekunden.";
         if (secs > cfg.maxMinutes * 60L) return "Maximaldauer: " + cfg.maxMinutes + " Minuten.";
         if (draftBid < 1) return "Das Startgebot muss mindestens 1 sein.";
+        if (antiSnipe && (extensionSecs < 1 || extensionSecs > 600)) return "Verlängerung: 1 bis 600 Sekunden.";
         return null;
     }
 
@@ -219,6 +225,24 @@ public final class AuctionState {
                 }
                 return;
             }
+        }
+    }
+
+    /** Eingabe im Startgebot-Feld: 5k, 2.5m, 1b oder normale Zahl. */
+    public static long parseBid(String raw) {
+        try {
+            String s = raw.trim().toLowerCase(Locale.ROOT).replace(',', '.');
+            if (s.isEmpty()) return 0;
+            double mult = 1;
+            char last = s.charAt(s.length() - 1);
+            if (last == 'k') mult = 1_000;
+            else if (last == 'm') mult = 1_000_000;
+            else if (last == 'b') mult = 1_000_000_000;
+            if (mult != 1) s = s.substring(0, s.length() - 1);
+            if (s.isEmpty() || s.equals(".")) return 0;
+            return Math.round(Double.parseDouble(s) * mult);
+        } catch (Exception e) {
+            return 0;
         }
     }
 

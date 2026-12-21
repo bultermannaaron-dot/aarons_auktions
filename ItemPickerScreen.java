@@ -6,15 +6,25 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 
+import java.util.function.Consumer;
+
 /** Zeigt dein Inventar; Klick auf ein Item waehlt es fuer die Auktion aus. */
 public class ItemPickerScreen extends Screen {
     private static final int CELL = 20;
     private final Screen parent;
+    private final Consumer<ItemStack> onPick;
+    private final String hint;
     private int x0, y0;
 
     public ItemPickerScreen(Screen parent) {
+        this(parent, s -> AuctionState.draftItem = s, "Klicke das Item, das du versteigern willst");
+    }
+
+    public ItemPickerScreen(Screen parent, Consumer<ItemStack> onPick, String hint) {
         super(Text.literal("Item wählen"));
         this.parent = parent;
+        this.onPick = onPick;
+        this.hint = hint;
     }
 
     @Override
@@ -41,7 +51,7 @@ public class ItemPickerScreen extends Screen {
                 if (client == null || client.player == null) return;
                 ItemStack s = client.player.getInventory().getStack(slot);
                 if (!s.isEmpty()) {
-                    AuctionState.draftItem = s.copy();
+                    onPick.accept(s.copy());
                     client.setScreen(parent);
                 }
             }).dimensions(cellX(i), cellY(i), 18, 18).build());
@@ -53,7 +63,7 @@ public class ItemPickerScreen extends Screen {
     @Override
     public void render(DrawContext c, int mouseX, int mouseY, float delta) {
         super.render(c, mouseX, mouseY, delta);
-        String title = "Klicke das Item, das du versteigern willst";
+        String title = hint;
         c.drawText(textRenderer, title, (width - textRenderer.getWidth(title)) / 2, y0 - 16, 0xFFFFFFFF, true);
         if (client == null || client.player == null) return;
         ItemStack hovered = ItemStack.EMPTY;

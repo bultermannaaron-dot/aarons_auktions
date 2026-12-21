@@ -1,0 +1,20 @@
+{
+  "paymentPatterns": [
+    "(?i)(?<player>\\w{3,16}) (?:hat dir|sent you|paid you|gave you)\\s*\\$?(?<amount>[\\d.,]+\\s?[kmb]?)",
+    "(?i)(?:you received|du hast|du erhältst|du hast erhalten)\\s*\\$?(?<amount>[\\d.,]+[kmb]?)\\s*(?:von|from)\\s*(?<player>\\w{3,16})",
+    "(?i)\\$?(?<amount>[\\d.,]+[kmb]?)\\s*(?:received )?(?:von|from)\\s*(?<player>\\w{3,16})"
+  ],
+  "currencySymbol": "$",
+  "antiSnipeWindowSeconds": 3,
+  "minSeconds": 10,
+  "maxMinutes": 1440,
+  "announceNewBids": true,
+  "messages": {
+    "start": "Auktion gestartet! Item: {item} | Startgebot: {start} | Dauer: {time} | Bieten mit: /pay {me} <Betrag>",
+    "newBid": "Neues Höchstgebot von {player}: {amount}! Nächstes Gebot ab {next} | /pay {me} <Betrag>",
+    "extended": "Anti-Snipe: +{ext} Sekunden! Noch {time}.",
+    "end": "Auktion beendet! Gewinner: {player} mit {amount} für {item}.",
+    "endNoBids": "Auktion beendet - kein Gebot für {item}.",
+    "advertise": "Live auf Twitch: Aaron_onhigh | {item} zu ersteigern! Aktuell {current}, noch {time} | /pay {me} <Betrag>"
+  }
+}

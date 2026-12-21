@@ -11,9 +11,11 @@ import net.minecraft.util.Formatting;
 import java.util.List;
 
 public class AuctionScreen extends Screen {
-    private static final int BG = 0xF0261414;
-    private static final int BORDER = 0xFF8A3A3A;
-    private static final int CARD = 0xA0120A0A;
+    private static final int BG_TOP = 0xF0221238;
+    private static final int BG_BOTTOM = 0xF03A1218;
+    private static final int BORDER = 0xFFC9963A;
+    private static final int CARD = 0x90100810;
+    private static final int CARD_EDGE = 0x30F2C94C;
     private static final int YELLOW = 0xFFF2C94C;
     private static final int GREEN = 0xFF7BEFC8;
     private static final int WHITE = 0xFFFFFFFF;
@@ -22,7 +24,7 @@ public class AuctionScreen extends Screen {
     private static final int[] EXTENSIONS = {5, 10, 15, 30};
 
     private int px, py, pw, ph;
-    private TextFieldWidget bidField, minField, secField;
+    private TextFieldWidget bidField, minField, secField, extField;
     private AuctionState.Phase shownPhase;
     private String error = "";
 
@@ -55,9 +57,27 @@ public class AuctionScreen extends Screen {
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Schließen"), b -> close())
                 .dimensions(px + pw - 78, py + ph - 26, 70, 18).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Menü"), b -> client.setScreen(new HubScreen()))
+                .dimensions(px + pw - 156, py + ph - 26, 70, 18).build());
+
+        // Schnellschalter Auto-Werbung (ohne Text oeffnet er das Adblocker-Menue zum Eintippen)
+        Text autoState = AutoAd.isEnabled() ? Text.literal("AN").formatted(Formatting.GREEN)
+                : Text.literal("AUS").formatted(Formatting.RED);
+        addDrawableChild(ButtonWidget.builder(Text.literal("Auto-Werbung: ").append(autoState), b -> {
+            if (!AutoAd.hasText() && !AutoAd.isEnabled()) {
+                client.setScreen(new AdblockScreen());
+            } else {
+                AutoAd.toggle();
+                clearAndInit();
+            }
+        }).dimensions(px + pw - 262, py + ph - 26, 104, 18).build());
 
         if (AuctionState.phase == AuctionState.Phase.SETUP) initSetup();
         else initRunning();
+
+        for (var e : children()) {
+            if (e instanceof ButtonWidget bw) bw.setAlpha(0.7f);
+        }
     }
 
     private void initSetup() {
@@ -96,9 +116,9 @@ public class AuctionScreen extends Screen {
 
         y += 24;
         bidField = new TextFieldWidget(textRenderer, rx - 90, y, 90, 18, Text.literal("Startgebot"));
-        bidField.setTextPredicate(s -> s.matches("\\d{0,12}"));
+        bidField.setTextPredicate(s -> s.matches("\\d{0,9}([.,]\\d{0,3})?[kKmMbB]?"));
         bidField.setText(String.valueOf(AuctionState.draftBid));
-        bidField.setChangedListener(s -> AuctionState.draftBid = Math.max(0, parseLong(s)));
+        bidField.setChangedListener(s -> AuctionState.draftBid = Math.max(0, AuctionState.parseBid(s)));
         addDrawableChild(bidField);
 
         y += 24;
@@ -114,12 +134,11 @@ public class AuctionScreen extends Screen {
         }).dimensions(rx - 60, y, 60, 18).build());
 
         y += 24;
-        addDrawableChild(ButtonWidget.builder(Text.literal("+" + AuctionState.extensionSecs + " s"), b -> {
-            int idx = 0;
-            for (int i = 0; i < EXTENSIONS.length; i++) if (EXTENSIONS[i] == AuctionState.extensionSecs) idx = i;
-            AuctionState.extensionSecs = EXTENSIONS[(idx + 1) % EXTENSIONS.length];
-            b.setMessage(Text.literal("+" + AuctionState.extensionSecs + " s"));
-        }).dimensions(rx - 60, y, 60, 18).build());
+        extField = new TextFieldWidget(textRenderer, rx - 60, y, 60, 18, Text.literal("Verlängerung"));
+        extField.setTextPredicate(s -> s.matches("\\d{0,3}"));
+        extField.setText(String.valueOf(AuctionState.extensionSecs));
+        extField.setChangedListener(s -> AuctionState.extensionSecs = parseInt(s));
+        addDrawableChild(extField);
 
         addDrawableChild(ButtonWidget.builder(
                 Text.literal("Start").formatted(Formatting.GREEN, Formatting.BOLD), b -> {
@@ -177,16 +196,64 @@ public class AuctionScreen extends Screen {
 
     // ---------------- Zeichnen ----------------
 
+    private static int lerp(int a, int b, float t) {
+        int r = 0;
+        for (int sh = 0; sh <= 24; sh += 8) {
+            int ca = (a >> sh) & 0xFF, cb = (b >> sh) & 0xFF;
+            r |= (Math.round(ca + (cb - ca) * t) & 0xFF) << sh;
+        }
+        return r;
+    }
+
+    private void gradient(DrawContext c, int x1, int y1, int x2, int y2, int top, int bottom) {
+        int h = y2 - y1;
+        for (int i = 0; i < h; i++) {
+            c.fill(x1, y1 + i, x2, y1 + i + 1, lerp(top, bottom, i / (float) Math.max(1, h - 1)));
+        }
+    }
+
+    /** Karte mit abgeschnittenen Ecken (wirkt abgerundet). */
+    private void card(DrawContext c, int x1, int y1, int x2, int y2) {
+        c.fill(x1 + 1, y1, x2 - 1, y2, CARD);
+        c.fill(x1, y1 + 1, x1 + 1, y2 - 1, CARD);
+        c.fill(x2 - 1, y1 + 1, x2, y2 - 1, CARD);
+        c.fill(x1 + 1, y1, x2 - 1, y1 + 1, CARD_EDGE);
+        c.fill(x1 + 1, y2 - 1, x2 - 1, y2, CARD_EDGE);
+        c.fill(x1, y1 + 1, x1 + 1, y2 - 1, CARD_EDGE);
+        c.fill(x2 - 1, y1 + 1, x2, y2 - 1, CARD_EDGE);
+    }
+
     @Override
     public void renderBackground(DrawContext c, int mouseX, int mouseY, float delta) {
         super.renderBackground(c, mouseX, mouseY, delta);
-        c.fill(px, py, px + pw, py + ph, BG);
+        // Farbverlauf Violett -> Dunkelrot
+        gradient(c, px, py, px + pw, py + ph, BG_TOP, BG_BOTTOM);
+        // goldener Glanz am oberen Rand
+        gradient(c, px + 1, py + 1, px + pw - 1, py + 46, 0x40F2C94C, 0x00F2C94C);
+        // Sternchen (immer gleiche Positionen)
+        java.util.Random rnd = new java.util.Random(42);
+        for (int i = 0; i < 45; i++) {
+            int sx = px + 4 + rnd.nextInt(Math.max(1, pw - 8));
+            int sy = py + 4 + rnd.nextInt(Math.max(1, ph - 8));
+            int col = rnd.nextInt(4) == 0 ? 0x60F2C94C : 0x30FFFFFF;
+            c.fill(sx, sy, sx + 1, sy + 1, col);
+        }
+        // Goldrahmen mit feiner Innenlinie
         c.fill(px, py, px + pw, py + 1, BORDER);
         c.fill(px, py + ph - 1, px + pw, py + ph, BORDER);
         c.fill(px, py, px + 1, py + ph, BORDER);
         c.fill(px + pw - 1, py, px + pw, py + ph, BORDER);
+        int in = 2;
+        c.fill(px + in, py + in, px + pw - in, py + in + 1, CARD_EDGE);
+        c.fill(px + in, py + ph - in - 1, px + pw - in, py + ph - in, CARD_EDGE);
+        c.fill(px + in, py + in, px + in + 1, py + ph - in, CARD_EDGE);
+        c.fill(px + pw - in - 1, py + in, px + pw - in, py + ph - in, CARD_EDGE);
         // Einnahmen-Karte
-        c.fill(px + 8, py + 8, px + 126, py + 40, CARD);
+        card(c, px + 8, py + 8, px + 126, py + 40);
+        if (AuctionState.phase == AuctionState.Phase.SETUP) {
+            card(c, px + 8, py + 46, px + pw - 8, py + 72);
+            card(c, px + 8, py + 74, px + pw - 8, py + 218);
+        }
     }
 
     private void txt(DrawContext c, String s, int x, int y, int color) {
@@ -221,10 +288,9 @@ public class AuctionScreen extends Screen {
         txt(c, "Item", lx, y, WHITE);
         ItemStack it = AuctionState.draftItem;
         if (!it.isEmpty()) {
-            int ix = px + pw - 16 - 140 - 24;
-            c.drawItem(it, ix, y - 5);
-            String name = textRenderer.trimToWidth(it.getName().getString(), 150);
-            txt(c, name, lx + 40, y, GREEN);
+            c.drawItem(it, lx + 40, y - 5);
+            String name = textRenderer.trimToWidth(AuctionState.itemLabel(it), 150);
+            txt(c, name, lx + 62, y, GREEN);
         } else {
             txt(c, "(kein Item gewählt)", lx + 40, y, GRAY);
         }
@@ -238,13 +304,15 @@ public class AuctionScreen extends Screen {
         y += 24;
         txt(c, "Schnellwahl", lx, y + 5, WHITE);
         y += 24;
-        txt(c, "Startgebot  ($)", lx, y + 5, WHITE);
+        txt(c, "Startgebot", lx, y + 5, WHITE);
+        txt(c, "(z.B. 5k, 2.5m, 1b)", lx + 56, y + 5, GRAY);
+        txtRight(c, "= " + AuctionState.money(AuctionState.draftBid), rx - 98, y + 5, GREEN);
         y += 24;
         txt(c, "Stack payments", lx, y + 5, WHITE);
         y += 24;
         txt(c, "Anti-Snipe (Gebot in den letzten " + AuctionConfig.get().antiSnipeWindowSeconds + " s verlängert)", lx, y + 5, WHITE);
         y += 24;
-        txt(c, "Verlängerung", lx, y + 5, WHITE);
+        txt(c, "Verlängerung (Sekunden)", lx, y + 5, WHITE);
 
         if (!error.isEmpty()) txt(c, error, px + 108, py + ph - 21, RED);
         else txt(c, "Gebote = /pay an dich. Zahlungen werden im Chat erkannt.", px + 108, py + ph - 21, GRAY);
@@ -254,14 +322,13 @@ public class AuctionScreen extends Screen {
         boolean running = AuctionState.phase == AuctionState.Phase.RUNNING;
         String me = AuctionState.myName(client);
 
-        txtCenter(c, me + "'s Auktion", px + pw / 2, py + 14, WHITE);
-
-        // Statuszeile
+        // Kopfzeile: Titel links (neben der Einnahmen-Karte), Status + Timer rechts
         String status = running ? "● LÄUFT" : "● BEENDET";
-        txt(c, status, px + 136, py + 14, running ? RED : GRAY);
-        // Timer
         String time = running ? AuctionState.formatTime(AuctionState.remainingMs()) : "00:00";
-        txtRight(c, time, px + pw - 16, py + 14, WHITE);
+        int right = px + pw - 16;
+        txtRight(c, time, right, py + 14, WHITE);
+        txtRight(c, status, right - textRenderer.getWidth(time) - 12, py + 14, running ? RED : GRAY);
+        txt(c, me + "'s Auktion", px + 136, py + 14, WHITE);
 
         String line = AuctionState.leader == null
                 ? "Kein Gebot - ab " + AuctionState.money(AuctionState.startingBid)
@@ -279,33 +346,40 @@ public class AuctionScreen extends Screen {
         // Item-Karte
         int cy = py + 62;
         int lw = 170;
-        c.fill(px + 8, cy, px + 8 + lw, cy + 92, CARD);
+        card(c, px + 8, cy, px + 8 + lw, cy + 92);
         ItemStack it = AuctionState.item;
         if (!it.isEmpty()) {
             c.drawItem(it, px + 8 + lw / 2 - 8, cy + 8);
-            txtCenter(c, textRenderer.trimToWidth(it.getName().getString(), lw - 10), px + 8 + lw / 2, cy + 32, WHITE);
+            txtCenter(c, textRenderer.trimToWidth(AuctionState.itemLabel(it), lw - 10), px + 8 + lw / 2, cy + 32, WHITE);
         }
         txtCenter(c, "Nächstes Gebot ab " + AuctionState.money(AuctionState.nextBid()), px + 8 + lw / 2, cy + 46, GRAY);
         String tags = (AuctionState.stacking ? "Stacking" : "Kein Stacking")
                 + (AuctionState.antiSnipe ? "  |  Anti-Snipe +" + AuctionState.extensionSecs + " s" : "");
         txtCenter(c, textRenderer.trimToWidth(tags, lw - 10), px + 8 + lw / 2, cy + 64, GREEN);
 
-        // Gebots-Karte
+        // Höchstbietender-Karte
         int gy = cy + 98;
         int gh = py + ph - 34 - gy;
-        c.fill(px + 8, gy, px + 8 + lw, gy + gh, CARD);
+        int gx1 = px + 8, gx2 = px + 8 + lw;
+        card(c, gx1, gy, gx2, gy + gh);
         if (AuctionState.leader == null) {
-            txt(c, "Noch kein Gebot", px + 16, gy + 8, GRAY);
+            txt(c, "★ HÖCHSTBIETENDER", gx1 + 10, gy + 8, GRAY);
+            txt(c, "Noch kein Gebot", gx1 + 10, gy + 24, GRAY);
+            txt(c, "Startgebot " + AuctionState.money(AuctionState.startingBid), gx1 + 10, gy + 38, YELLOW);
         } else {
-            txt(c, "Höchstbietender", px + 16, gy + 8, GRAY);
-            txt(c, AuctionState.leader, px + 16, gy + 22, GREEN);
-            txt(c, AuctionState.money(AuctionState.leaderAmount), px + 16, gy + 36, YELLOW);
+            c.fill(gx1 + 1, gy + 1, gx2 - 1, gy + gh - 1, 0x30F2C94C);
+            c.fill(gx1 + 1, gy + 1, gx1 + 4, gy + gh - 1, 0xFFF2C94C);
+            txt(c, "★ HÖCHSTBIETENDER", gx1 + 10, gy + 8, YELLOW);
+            c.drawText(textRenderer, Text.literal(AuctionState.leader).formatted(Formatting.BOLD),
+                    gx1 + 10, gy + 22, GREEN, false);
+            c.drawText(textRenderer, Text.literal(AuctionState.money(AuctionState.leaderAmount)).formatted(Formatting.BOLD),
+                    gx1 + 10, gy + 36, YELLOW, false);
         }
 
         // Zahlungen
         int rx1 = px + 8 + lw + 8, rx2 = px + pw - 8;
         int ry2 = py + ph - 34;
-        c.fill(rx1, cy, rx2, ry2, CARD);
+        card(c, rx1, cy, rx2, ry2);
         txt(c, "ZAHLUNGEN", rx1 + 8, cy + 8, GRAY);
         txtRight(c, AuctionState.payments.size() + " Zahlungen", rx2 - 8, cy + 8, GRAY);
         List<AuctionState.Payment> list = AuctionState.payments;
@@ -319,8 +393,7 @@ public class AuctionScreen extends Screen {
                 int ry = cy + 24 + i * 11;
                 int color = p.counted() ? GREEN : GRAY;
                 txt(c, textRenderer.trimToWidth(p.player(), 90), rx1 + 8, ry, color);
-                String right = "+" + AuctionState.money(p.amount())
-                        + (AuctionState.stacking ? "  (gesamt " + AuctionState.money(p.total()) + ")" : "");
+                String right = "+" + AuctionState.money(p.amount());
                 txtRight(c, right, rx2 - 8, ry, color);
             }
         }

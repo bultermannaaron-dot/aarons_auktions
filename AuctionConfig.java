@@ -24,14 +24,32 @@ public final class AuctionConfig {
     public int maxMinutes = 1440;
     public boolean announceNewBids = true;
     public Messages messages = new Messages();
+    /** Chat-Werbung ausblenden: Nachrichten, die einen dieser Texte enthalten (oder "re:" + Regex), werden nicht angezeigt. */
+    public boolean adBlockEnabled = true;
+    public List<String> adBlockWords = new ArrayList<>();
+    /** Auto-Werbung: Text und Abstand werden gespeichert, der AN-Zustand bewusst nicht (kein Spam nach einem Neustart). */
+    public String autoAdText = "";
+    public int autoAdIntervalSeconds = 10;
+    public transient boolean autoAdEnabled = false;
+
+    /** Regex fuer eingehende private Nachrichten (/msg). Benoetigt die Gruppen "player" und "message". */
+    public List<String> whisperPatterns = new ArrayList<>(List.of(
+            "(?i)(?:^|\\s|\\[)(?<player>\\w{3,16})\\s*(?:->|→|➜|»|>>)\\s*(?:me|dir|du|you|mir)\\b\\]?\\s*:?\\s*(?<message>.+)$",
+            "(?i)(?<player>\\w{3,16}) (?:whispers to you|whispers|flüstert dir zu|flüstert dir)\\s*:?\\s*(?<message>.+)$",
+            "(?i)(?:from|von)\\s+(?<player>\\w{3,16})\\s*[:»>-]+\\s*(?<message>.+)$"
+    ));
 
     public static class Messages {
+        public String gaStart = "Giveaway gestartet! Preis: {item} | Mitmachen: /msg {me} {word} | Dauer: {time}";
+        public String gaAdvertise = "Live auf Twitch: Aaron_onhigh | Giveaway: {item}! Mitmachen: /msg {me} {word} | Noch {time} | {count} dabei";
+        public String gaWinner = "Giveaway beendet! Gewinner: {player} - {item}! Glückwunsch!";
+        public String gaNoParticipants = "Giveaway beendet - leider hat niemand mitgemacht.";
         public String start = "Auktion gestartet! Item: {item} | Startgebot: {start} | Dauer: {time} | Bieten mit: /pay {me} <Betrag>";
         public String newBid = "Neues Höchstgebot von {player}: {amount}! Nächstes Gebot ab {next} | /pay {me} <Betrag>";
         public String extended = "Anti-Snipe: +{ext} Sekunden! Noch {time}.";
         public String end = "Auktion beendet! Gewinner: {player} mit {amount} für {item}.";
         public String endNoBids = "Auktion beendet - kein Gebot für {item}.";
-        public String advertise = "Auktion läuft: {item} | Aktuell: {current} | Noch {time} | /pay {me} <Betrag>";
+        public String advertise = "Live auf Twitch: Aaron_onhigh | {item} zu ersteigern! Aktuell {current}, noch {time} | /pay {me} <Betrag>";
     }
 
     private transient List<Pattern> compiled;
@@ -57,6 +75,16 @@ public final class AuctionConfig {
         return compiled;
     }
 
+    public static synchronized void save() {
+        if (instance == null) return;
+        Path f = FabricLoader.getInstance().getConfigDir().resolve("aarons_auktions_client.json");
+        try {
+            Files.writeString(f, GSON.toJson(instance));
+        } catch (Exception e) {
+            AaronsAuktionsClient.LOGGER.error("Konnte Config nicht speichern", e);
+        }
+    }
+
     private static AuctionConfig load() {
         Path f = FabricLoader.getInstance().getConfigDir().resolve("aarons_auktions_client.json");
         AuctionConfig cfg = new AuctionConfig();
@@ -67,6 +95,9 @@ public final class AuctionConfig {
                     cfg = read;
                     if (cfg.messages == null) cfg.messages = new Messages();
                     if (cfg.paymentPatterns == null) cfg.paymentPatterns = new AuctionConfig().paymentPatterns;
+                    if (cfg.adBlockWords == null) cfg.adBlockWords = new ArrayList<>();
+                    if (cfg.autoAdText == null) cfg.autoAdText = "";
+                    if (cfg.whisperPatterns == null) cfg.whisperPatterns = new AuctionConfig().whisperPatterns;
                 }
             }
             Files.writeString(f, GSON.toJson(cfg));
