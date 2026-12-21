@@ -393,8 +393,8 @@ public class AuctionScreen extends Screen {
                 int ry = cy + 24 + i * 11;
                 int color = p.counted() ? GREEN : GRAY;
                 txt(c, textRenderer.trimToWidth(p.player(), 90), rx1 + 8, ry, color);
-                String right = "+" + AuctionState.money(p.amount());
-                txtRight(c, right, rx2 - 8, ry, color);
+                String amountText = "+" + AuctionState.money(p.amount());
+                txtRight(c, amountText, rx2 - 8, ry, color);
             }
         }
     }
